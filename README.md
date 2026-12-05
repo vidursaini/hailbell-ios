@@ -95,6 +95,16 @@ The full guide, with entry points, signed-in users, offers, App Store privacy an
 
 `Message`, `Attachment`, `Card` and `ReportDetails` are public, for apps that read the conversation.
 
+## Photos and videos
+
+The attach button in the chat picks up to four photos with the system photo picker. When Hailbell turns videos on for the app, the same picker also offers one video per message, usually a screen recording of the bug. The server says so in the chat session (`videos`, with the size and length limits); an older server, or attachments turned off in the dashboard, means photos only.
+
+The SDK compresses a video on the phone before it uploads it, so a two-minute screen recording ends up at about 18 MB or less: H.264 at most 1280 pixels on the long side and 30 frames a second, AAC audio at 64 kbps, with the recording's rotation applied so a portrait recording stays portrait. A video over the length limit is refused before compressing, with a message that says the limit. The composer shows "Preparing video…" with its progress, and removing the video stops the work. A failed send keeps the compressed file, so tapping to retry doesn't compress or upload it again.
+
+In the chat a video shows its first frame, a play button and its length, and a tap plays it full screen with sound. Hailbell keeps videos for 30 days. After that the message shows "Video no longer available". `Attachment.type` is `"video/mp4"` for a video, with `duration` in seconds and `expired` once the file is gone. All three are nil on older servers.
+
+The picker runs outside the app, so no photo library usage description is needed.
+
 ## Bug reports
 
 ```swift

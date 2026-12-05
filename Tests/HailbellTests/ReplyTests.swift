@@ -38,6 +38,29 @@ final class ReplyTests: XCTestCase {
         XCTAssertFalse(both.isPhoto)
     }
 
+    func testAQuoteOfAVideoOnlyMessageSaysVideo() throws {
+        let reply = try decode(#"{"id":"m2","author":"agent","body":"Got it","createdAt":2,"replyTo":{"id":"m1","author":"user","body":"","image":true,"video":true}}"#)
+        XCTAssertEqual(reply.replyTo?.video, true)
+        XCTAssertTrue(reply.replyTo?.isVideo == true)
+        XCTAssertFalse(reply.replyTo?.isPhoto == true)
+        // The offline copy keeps the flag.
+        let again = try JSONDecoder().decode(Message.self, from: JSONEncoder().encode(reply))
+        XCTAssertEqual(again.replyTo?.video, true)
+        // Text beside the video is the snippet.
+        XCTAssertFalse(ReplyTo(id: "m1", author: "user", authorName: nil, body: "Watch", image: true, video: true).isVideo)
+        XCTAssertNotEqual(L10n.text("video"), "video")
+    }
+
+    func testTheQuoteBuiltOnTheDeviceSaysVideoOnlyWhenEveryFileIsAVideo() throws {
+        let videoOnly = try decode(#"{"id":"m1","author":"user","body":"","attachments":[{"id":"a1","url":"/v1/files/a1/k","type":"video/mp4"}],"createdAt":1}"#)
+        XCTAssertEqual(ReplyTo(videoOnly).video, true)
+        XCTAssertEqual(ReplyTo(videoOnly).image, true)
+        XCTAssertTrue(ReplyTo(videoOnly).isVideo)
+        let mixed = try decode(#"{"id":"m1","author":"user","body":"","attachments":[{"id":"a1","url":"/v1/files/a1/k","type":"video/mp4"},{"id":"a2","url":"/v1/files/a2/k","type":"image/jpeg"}],"createdAt":1}"#)
+        XCTAssertNil(ReplyTo(mixed).video)
+        XCTAssertTrue(ReplyTo(mixed).isPhoto)
+    }
+
     func testTheQuoteBuiltOnTheDeviceMatchesWhatTheServerSends() throws {
         let original = try decode(#"{"id":"m1","author":"agent","authorName":"Ana","body":"\#(String(repeating: "a", count: 300))","attachments":[{"id":"a1","url":"/v1/files/a1/k"}],"createdAt":1}"#)
         let quote = ReplyTo(original)
@@ -45,6 +68,7 @@ final class ReplyTests: XCTestCase {
         XCTAssertEqual(quote.authorName, "Ana")
         XCTAssertEqual(quote.body.count, 200)
         XCTAssertEqual(quote.image, true)
+        XCTAssertNil(quote.video)
     }
 
     func testNamesFromTheCustomersSide() {
