@@ -54,10 +54,12 @@ func application(_ app: UIApplication, didRegisterForRemoteNotificationsWithDevi
 }
 
 @MainActor func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
-    if Hailbell.push.handle(r) { return }                                     // campaign pushes
+    if Hailbell.push.handle(r) { return }                                     // campaign pushes, and pushes about a request
     Hailbell.handleNotification(r.notification.request.content.userInfo)     // chat replies
 }
 ```
+
+With those two lines a push about a request on the Requests board opens the board on that request (1.8.0, see [Requests](#requests)).
 
 4. On sign-out call `Hailbell.reset()`. When a user deletes their account, call `try await Hailbell.deleteData()`.
 
@@ -86,7 +88,7 @@ The full guide, with entry points, signed-in users, offers, App Store privacy an
 | `Hailbell.setPaywallPlacements(_:)` | The placements an offer can open. |
 | `Hailbell.onPaywall` | `(placement, purchased) -> Void`: open the paywall, and call `purchased()` if they buy. |
 | `Hailbell.setPushToken(_:sandbox:)` | The APNs token. The environment is read from the build's provisioning profile. |
-| `Hailbell.handleNotification(_:) -> Bool` | Opens the chat for a tapped reply push (`userInfo["hailbell"]`). |
+| `Hailbell.handleNotification(_:) -> Bool` | Opens the chat for a tapped reply push (`userInfo["hailbell"]`). From 1.8.0 it also opens the Requests board on the request a push is about. It returns true for every push about a request, even when the app's board is off and nothing opens (the push then goes to `Hailbell.push.onOpen`). False for every other notification, campaign pushes included: those go to `Hailbell.push.handle`. |
 | `Hailbell.reset()` | On sign-out: clears the identity and the cached chat. |
 | `Hailbell.deleteData() async throws` | Deletes the user's chat, images and details from Hailbell. |
 | `Hailbell.shakeToReport` | Default false. When true, shaking the phone opens the report screen. |
@@ -121,6 +123,23 @@ TabView {
         .tabItem { Label("Requests", systemImage: "lightbulb") }
 }
 ```
+
+### Pushes about a request (1.8.0)
+
+Hailbell sends a user a push when your team comments on their request or changes its status, when someone replies to their comment, and when a request they voted for is completed. You switch each kind on or off in the dashboard. The server sends them only to apps on SDK 1.8.0 or later.
+
+Tapping one opens the board on that request. The notification code from the quick start is all it needs: `Hailbell.push.handle(response)` does it, and so does `Hailbell.handleNotification(userInfo)`. Calling both for one tap opens it once. Nothing is counted for these pushes, so the SDK reports no open and the service extension sends no receipt for them.
+
+- **App closed.** The SDK waits for `configure` and for the session to start, then opens the request. If the session takes more than 4 seconds after `configure`, or the phone is offline, it opens on what it has saved and the request's screen offers a retry. A tap is kept for 60 seconds: if your app calls `configure` later than that (after its own sign-in screen, say), nothing opens.
+- **App in the background or open.** The request opens over whatever is on screen, your own sheets included. If Hailbell's board or chat is already up, that screen moves to the request instead of a second one stacking on top. If a screen of yours is closing or opening at that moment, the SDK tries again three times, 0.3 seconds apart, and then gives up.
+- **iPad with several windows.** With `Hailbell.push.handle(response)` the request opens in the window the notification was tapped in. `handle(userInfo:)` and `handleNotification` don't know the window and use the one in front.
+- **Closing it.** Back goes to the board's list, and the close button there returns to your app.
+- **The request is gone** (deleted, hidden or merged away). The board's list stays, with the line "This request is no longer available."
+- **The board is off** for the app. The push is treated like any other Hailbell push: `Hailbell.push.onOpen` is called if you set it, and nothing else opens. `handle` and `handleNotification` still return true.
+- **Sign-out.** A tap that was still waiting when the person changes opens nothing: `Hailbell.reset()` after someone was signed in, `identify` with another user, another Firebase user, or `deleteData()`. A `reset()` while nobody is signed in changes nobody, so the tap still opens.
+- **In the foreground** iOS shows the banner only if your `userNotificationCenter(_:willPresent:)` returns `.banner`, as for chat replies.
+
+`HailbellNotification.requestId` is the request's id (`req_…`) for these pushes and nil for every other push. `onOpen` is not called for a request push while the board is on, since Hailbell opens it itself.
 
 ## Photos and videos
 
@@ -182,9 +201,9 @@ Hailbell's own push notifications, sent from the dashboard, the REST API or an A
 | `permission` | The current `UNAuthorizationStatus`. |
 | `setTags(_:)` | Key/value data for segments and `{{tag.x}}`; `nil` removes a tag. |
 | `setMarketing(_:)` / `optOut()` | Promotional opt-in, or stop all pushes to this device. The marketing choice is saved and sent with every subscribe, so a new token keeps it. New devices start opted out. |
-| `handle(_ response:) -> Bool` | Opens a tapped Hailbell push's link, or hands it to `onOpen`. |
+| `handle(_ response:) -> Bool` | Opens a tapped Hailbell push's link, or hands it to `onOpen`. From 1.8.0 a push about a request opens the Requests board on that request instead. |
 | `handle(userInfo:actionIdentifier:) -> Bool` | The same, from the payload, for push libraries that pass on `userInfo` rather than the response (React Native, Flutter). |
-| `onOpen: ((HailbellNotification) -> Bool)?` | Route deep links yourself, and return true when handled. |
+| `onOpen: ((HailbellNotification) -> Bool)?` | Route deep links yourself, and return true when handled. `HailbellNotification.requestId` (1.8.0) is set for a push about a request; Hailbell opens those itself while the board is on. |
 | `clearBadge(appGroup:)` | Resets the badge kept by the service extension. |
 
 ## HailbellNotificationService
@@ -198,7 +217,7 @@ final class NotificationService: HailbellNotificationService {
 }
 ```
 
-It adds images and buttons, handles badge increments and sends delivery receipts. Other pushes pass through untouched. Set `HailbellAPI` in the extension's Info.plist to point at another server.
+It adds images and buttons, handles badge increments and sends delivery receipts (none for a push about a request, which Hailbell doesn't count). Other pushes pass through untouched. Set `HailbellAPI` in the extension's Info.plist to point at another server.
 
 ## Requirements
 
@@ -219,6 +238,7 @@ It adds images and buttons, handles badge increments and sends delivery receipts
 | `ChatTheme.swift`, `Glass.swift` | Colours from the dashboard's Chat design, Liquid Glass on iOS 26 with fallbacks |
 | `L10n.swift` | The chat's own words in 14 languages |
 | `Push.swift` | `Hailbell.push` |
+| `RequestPush.swift` | What a tapped push about a request opens, and when |
 | `PrivacyInfo.xcprivacy` | The privacy manifest Xcode merges into the app's report |
 
 ## Support and license
