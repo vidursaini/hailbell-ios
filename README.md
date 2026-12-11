@@ -70,7 +70,10 @@ The full guide, with entry points, signed-in users, offers, App Store privacy an
 | API | Use |
 | --- | --- |
 | `Hailbell.configure(appId:baseURL:)` | Call once at launch, before anything else. |
-| `Hailbell.shared.open()` | Presents the chat as a full-height sheet over the top-most view controller. |
+| `Hailbell.shared.open()` | Presents the chat as a full-height sheet over the top-most view controller. With Requests on, it presents the screen the dashboard puts first. |
+| `Hailbell.shared.open(.requests)`, `.open(.chat)` | 1.7.0. Opens one screen directly: the Requests board or the chat. |
+| `HailbellRequestsView()` | 1.7.0. The Requests board as a SwiftUI view, for a tab or your own navigation stack. |
+| `Hailbell.presentation` | 1.7.0. `.automatic` (default), `.sheet` or `.fullScreen`: how `open()` puts its screen up. |
 | `HailbellChatView()` | The chat as a SwiftUI view, to place it yourself. |
 | `Hailbell.shared.unreadCount` | `@Published` replies not yet read; use it for a badge. |
 | `Hailbell.teamPhoto: UIImage?` | Deprecated: set the photo in the dashboard. A bundled photo shows only until the chat hears from Hailbell, and never once the dashboard signs replies as the team, turns photos off or sets a photo for this app. |
@@ -94,6 +97,30 @@ The full guide, with entry points, signed-in users, offers, App Store privacy an
 | `Hailbell.logRequest(method:url:status:)` | 1.2.0. Records a failed request by hand. |
 
 `Message`, `Attachment`, `Card` and `ReportDetails` are public, for apps that read the conversation.
+
+## Requests
+
+From 1.7.0 your app can have a Requests board: a public list where users post feature requests, upvote them and comment, and your team answers with a Team badge and moves each request through a status (In review, Planned, In progress, Completed). It is the same native SwiftUI as the chat, in the customer's language, with reporting and hiding built in.
+
+You turn it on in the Hailbell dashboard, per app, and pick which screen opens first: the board (with a button to the chat), the chat (with a button to the board), or the board only. `Hailbell.shared.open()` follows that choice, so an app that already calls `open()` gets the board without a code change once it ships with 1.7.0. A chat-only app needs no change either: `open()` keeps presenting the chat as a sheet, exactly as before.
+
+To open one screen whatever the dashboard puts first:
+
+```swift
+Hailbell.shared.open(.requests)   // the board
+Hailbell.shared.open(.chat)       // the chat
+```
+
+If the dashboard has that screen off, the one that is on opens instead. With Requests on, `open()` covers the app and shows a close button, because the board has screens of its own to move between. Set `Hailbell.presentation = .sheet` (or `.fullScreen`) to always get one or the other.
+
+To give the board a tab of its own, place `HailbellRequestsView()` inside your navigation stack. It pushes its screens there, so your tab bar stays in view:
+
+```swift
+TabView {
+    NavigationStack { HailbellRequestsView() }
+        .tabItem { Label("Requests", systemImage: "lightbulb") }
+}
+```
 
 ## Photos and videos
 
