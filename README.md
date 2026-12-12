@@ -82,7 +82,7 @@ The full guide, with entry points, signed-in users, offers, App Store privacy an
 | `Hailbell.identify(userId:name:email:identityToken:)` | Who the user is. Only `identityToken`, an HS256 JWT signed with the app's identity secret, links the chat across devices. |
 | `Hailbell.identify(name:email:firebaseIdToken:)` | For apps on Firebase Auth: pass `{ try await Auth.auth().currentUser?.getIDToken() }`. Hailbell verifies the token, uses the Firebase uid as the user id, and links the chat across devices without a backend of your own. Set the Firebase project in the dashboard's push settings. |
 | `Hailbell.asksForNotifications` | Default true. After the first message, the chat offers to turn on notifications if they're off. Set false if your app asks itself. The reply time card's "Notify me" button shows either way, since the customer taps it. |
-| `Hailbell.darkMode` | Default nil, which follows the phone. Set true for an always-dark app so the chat matches it. |
+| `Hailbell.darkMode` | Set true for an always-dark app (or false for an always-light one) so Hailbell's screens match it. Default nil: from 1.9.0 the dashboard's chat design decides when it says Always light or Always dark, and otherwise the screen that opens Hailbell (see [Light or dark, gradient and haptics](#light-or-dark-gradient-and-haptics-190)). Before 1.9.0, nil followed the phone. |
 | `Hailbell.setMetadata(_:)` | Context shown beside the chat, merged with what you sent before. `appVersion`, `os` and `locale` are sent automatically. Set `superwallUserId` or `revenueCatUserId` to match purchases. |
 | `Hailbell.track(_:properties:)` | A signal shown beside the chat, such as `paywall_decline` or `chat_opened`. |
 | `Hailbell.setPaywallPlacements(_:)` | The placements an offer can open. |
@@ -124,6 +124,8 @@ TabView {
 }
 ```
 
+**Post anonymously (1.9.0).** When the board shows first names, the new-request form has a *Post anonymously* switch for a user whose name Hailbell knows. It starts off, says "Shown as Emma" or "Your name won't be shown" under it, and the choice is remembered on the phone. Other users see no name on that request or on its author's own comments under it. Your team still sees who posted it, marked *Posted anonymously* in the dashboard. It needs no code.
+
 ### Pushes about a request (1.8.0)
 
 Hailbell sends a user a push when your team comments on their request or changes its status, when someone replies to their comment, and when a request they voted for is completed. You switch each kind on or off in the dashboard. The server sends them only to apps on SDK 1.8.0 or later.
@@ -140,6 +142,16 @@ Tapping one opens the board on that request. The notification code from the quic
 - **In the foreground** iOS shows the banner only if your `userNotificationCenter(_:willPresent:)` returns `.banner`, as for chat replies.
 
 `HailbellNotification.requestId` is the request's id (`req_…`) for these pushes and nil for every other push. `onOpen` is not called for a request push while the board is on, since Hailbell opens it itself.
+
+## Light or dark, gradient and haptics (1.9.0)
+
+None of this needs code: update the package, and the dashboard's chat design does the rest.
+
+**One look while a screen is open.** The chat, the Requests board and the bug report stay light or dark for as long as they are up. The order: `Hailbell.darkMode` when your code sets it, else the dashboard's **Chat design › Light and dark** when it says *Always light* or *Always dark*, else the look of the screen that opened Hailbell, read at that moment. Before 1.9.0 a full-screen Requests board in an always-dark app on a phone set to light opened dark and turned white a moment later. Two limits: the system's confirmation dialogs take the phone's look. On a fresh install with *Always light* or *Always dark* in the dashboard, the first open can change look once, when the first session answers.
+
+**Gradient background.** In the dashboard's **Chat design › Colors**, *Gradient to* (a second color) and *Gradient direction* under *Chat background* make the background a gradient, for light and for dark. The chat and every Requests screen paint it behind their content, bars included. Text colors follow light or dark mode, not the gradient, so keep both colors light in the light palette and dark in the dark one.
+
+**Haptics.** The controls of the chat and Requests screens give a light tap, a vote that lands a firmer one, tabs and switches a tick, and a post that goes through or is refused the system's success or error pattern. The sort and More menus give no tap when they open.
 
 ## Photos and videos
 

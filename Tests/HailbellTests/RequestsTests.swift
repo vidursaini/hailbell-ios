@@ -150,7 +150,8 @@ final class RequestsOpenTests: XCTestCase {
             let sheet = try XCTUnwrap(host.sheetPresentationController)
             XCTAssertTrue(sheet.prefersGrabberVisible)
             XCTAssertEqual(sheet.detents.count, 1)
-            XCTAssertEqual(host.overrideUserInterfaceStyle, .unspecified)
+            // With no choice from the app or the dashboard it keeps the look of the screen it opened over.
+            XCTAssertEqual(host.overrideUserInterfaceStyle, Hailbell.shared.topViewController()?.traitCollection.userInterfaceStyle)
         }
         XCTAssertNil(Hailbell.shared.boardHost)
     }
@@ -461,6 +462,8 @@ final class FakeRequestsAPI: RequestsAPI {
     var readGate: CheckedContinuation<Void, Never>?
     var holdReads = false
     private(set) var calls: [String] = []
+    /// What each new request asked for: true is "Post anonymously".
+    private(set) var anonymous: [Bool] = []
 
     func requests(tab: RequestsTab, sort: RequestsSort, query: String, cursor: String?) async throws -> RequestsPage {
         calls.append("list \(tab.rawValue) \(sort.rawValue) q=\(query) cursor=\(cursor ?? "-")")
@@ -479,8 +482,9 @@ final class FakeRequestsAPI: RequestsAPI {
         return d
     }
 
-    func createRequest(title: String, body: String) async throws -> FeatureRequest {
+    func createRequest(title: String, body: String, anonymous: Bool) async throws -> FeatureRequest {
         calls.append("create \(title)")
+        self.anonymous.append(anonymous)
         if failing { throw failure }
         return FeatureRequest(id: "new", title: title, body: body, votes: 1, voted: true, mine: true, author: RequestAuthor(you: true))
     }
