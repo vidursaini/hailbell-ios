@@ -288,6 +288,16 @@ final class RequestsDecodingTests: XCTestCase {
         XCTAssertEqual(try session(#"{"mode":"requests","label":7,"names":false}"#).requests, RequestsConfig(mode: .requests))
     }
 
+    func testModerationIsOptionalAndNeverRestoredFromDisk() throws {
+        let board = try XCTUnwrap(session(#"{"mode":"requests","moderation":{"provider":"Acme (ai.example)","revision":"v2"}}"#).requests)
+        XCTAssertEqual(board.moderation, .init(provider: "Acme (ai.example)", revision: "v2"))
+        XCTAssertNil(try JSONDecoder().decode(RequestsConfig.self, from: JSONEncoder().encode(board)).moderation)
+        for bad in ["null", "42", "{}", #"{"provider":" ","revision":"v2"}"#,
+                    #"{"provider":"Acme","revision":1}"#, #"{"provider":"Acme","revision":""}"#] {
+            XCTAssertEqual(try session(#"{"mode":"requests","moderation":\#(bad)}"#).requests, RequestsConfig(mode: .requests))
+        }
+    }
+
     func testAMalformedRequestsFieldNeverFailsTheSession() throws {
         for bad in [#""requests_first""#, "true", "[]", "{}", #"{"mode":"kanban"}"#, #"{"mode":3}"#, #"{"label":"Ideas"}"#] {
             let s = try session(bad)
@@ -464,6 +474,7 @@ final class FakeRequestsAPI: RequestsAPI {
     private(set) var calls: [String] = []
     /// What each new request asked for: true is "Post anonymously".
     private(set) var anonymous: [Bool] = []
+    private(set) var consents: [String?] = []
 
     func requests(tab: RequestsTab, sort: RequestsSort, query: String, cursor: String?) async throws -> RequestsPage {
         calls.append("list \(tab.rawValue) \(sort.rawValue) q=\(query) cursor=\(cursor ?? "-")")
@@ -482,8 +493,9 @@ final class FakeRequestsAPI: RequestsAPI {
         return d
     }
 
-    func createRequest(title: String, body: String, anonymous: Bool) async throws -> FeatureRequest {
+    func createRequest(title: String, body: String, anonymous: Bool, moderationConsent: String?) async throws -> FeatureRequest {
         calls.append("create \(title)")
+        consents.append(moderationConsent)
         self.anonymous.append(anonymous)
         if failing { throw failure }
         return FeatureRequest(id: "new", title: title, body: body, votes: 1, voted: true, mine: true, author: RequestAuthor(you: true))
@@ -496,7 +508,8 @@ final class FakeRequestsAPI: RequestsAPI {
         return voteAnswer?(id, voted) ?? (voted ? 11 : 10, voted)
     }
 
-    func comment(requestId: String, body: String, parentId: String?) async throws -> RequestComment {
+    func comment(requestId: String, body: String, parentId: String?, moderationConsent: String?) async throws -> RequestComment {
+        consents.append(moderationConsent)
         calls.append("comment \(requestId) parent=\(parentId ?? "-")")
         if failing { throw failure }
         return RequestComment(id: "c-new", parentId: parentId, body: body, author: RequestAuthor(you: true))
@@ -699,6 +712,55 @@ final class RequestsStoreTests: XCTestCase {
         XCTAssertEqual(made.votes, 1)
         XCTAssertTrue(made.voted)
         XCTAssertEqual(store.counts?.open, 3)
+    }
+
+    func testModerationBodiesOnlyIncludeExplicitConsent() {
+        let request = Client.createBody(title: "PDF", body: "", anonymous: true, moderationConsent: "r1")
+        XCTAssertEqual(request["moderationConsent"] as? String, "r1")
+        XCTAssertEqual(request["anonymous"] as? Bool, true)
+        XCTAssertNil(Client.createBody(title: "PDF", body: "", anonymous: false)["moderationConsent"])
+        XCTAssertEqual(Client.commentBody(body: "Yes", parentId: nil, moderationConsent: nil) as? [String: String], ["body": "Yes"])
+        XCTAssertEqual(Client.commentBody(body: "Yes", parentId: "c", moderationConsent: "r1") as? [String: String],
+                       ["body": "Yes", "parentId": "c", "moderationConsent": "r1"])
+    }
+
+    func testModerationAsksAgainForEveryPostIncludingReplies() async throws {
+        let offer = RequestsConfig.Moderation(provider: "Acme (ai.example)", revision: "r1")
+        var choices: [RequestsStore.Review] = [.share, .manual, .share, .cancel]
+        let ask: RequestsStore.Ask = { shown in
+            XCTAssertEqual(shown, offer)
+            return choices.removeFirst()
+        }
+        try await store.create(title: "Legacy", body: "", ask: ask)
+        try await NewRequestView.post(title: "PDF", details: "Export", anonymous: true, name: {
+            self.store.moderation = offer
+            return "Emma"
+        }, store: store, ask: ask)
+        try await store.addComment(to: "r1", body: "Yes", replyingTo: nil, ask: ask)
+        let parent = RequestComment(id: "c", body: "Which format?", author: RequestAuthor(name: "Emma"))
+        try await store.addComment(to: "r1", body: "PDF", replyingTo: parent, ask: ask)
+        XCTAssertEqual(api.calls.last, "comment r1 parent=c")
+        do {
+            try await store.create(title: "Cancel", body: "", ask: ask)
+            XCTFail("Cancel must stop submission")
+        } catch is CancellationError {}
+        XCTAssertTrue(choices.isEmpty)
+        XCTAssertEqual(api.consents, [nil, "r1", nil, "r1"])
+    }
+
+    func testProviderOrRevisionChangeWhileAskingStopsSubmission() async throws {
+        for changed in [RequestsConfig.Moderation(provider: "Other", revision: "r1"),
+                        .init(provider: "Acme", revision: "r2")] {
+            store.moderation = .init(provider: "Acme", revision: "r1")
+            do {
+                try await store.addComment(to: "r1", body: "Yes", replyingTo: nil) { _ in
+                    self.store.moderation = changed
+                    return .share
+                }
+                XCTFail("A stale prompt must not authorize a post")
+            } catch is CancellationError {}
+        }
+        XCTAssertTrue(api.calls.isEmpty)
     }
 
     func testCommentsAttachOneLevelDeepAndCount() async throws {
