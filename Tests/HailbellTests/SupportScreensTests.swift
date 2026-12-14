@@ -4,7 +4,7 @@ import UIKit
 import XCTest
 @testable import Hailbell
 
-// 1.9.0: the look that never flips, the background gradient, haptics, and "Post anonymously".
+// 1.9.0: appearance inheritance, the background gradient, haptics, and "Post anonymously".
 
 // MARK: - light or dark
 
@@ -48,6 +48,38 @@ final class LookTests: XCTestCase {
         }
         XCTAssertEqual(HailbellLook.fixed(app: nil, dashboard: "dark"), true)
         XCTAssertEqual(HailbellLook.fixed(app: false, dashboard: "dark"), false)
+    }
+
+    func testAutomaticHostTracksWindowWhileOpenAndAfterDashboardOverride() {
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        // This test window has no scene. Drive its traits directly so children inherit the change.
+        func setWindowStyle(_ style: UIUserInterfaceStyle) {
+            if #available(iOS 17, *) { window.traitOverrides.userInterfaceStyle = style }
+            else { window.overrideUserInterfaceStyle = style }
+            window.layoutIfNeeded()
+        }
+        setWindowStyle(.light)
+        window.rootViewController = root
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let host = LookHostingController(rootView: EmptyView())
+        host.keepLook(of: root, chat: ChatModel())
+        root.addChild(host)
+        root.view.addSubview(host.view)
+        host.didMove(toParent: root)
+        XCTAssertEqual(host.overrideUserInterfaceStyle, .unspecified)
+        XCTAssertEqual(host.traitCollection.userInterfaceStyle, .light)
+        setWindowStyle(.dark)
+        XCTAssertEqual(host.traitCollection.userInterfaceStyle, .dark)
+        var forced = Appearance()
+        forced.scheme = Lenient("light")
+        let changes = PassthroughSubject<Appearance, Never>()
+        host.keepLook(opener: host.openerStyle, appearance: forced, changes: changes.eraseToAnyPublisher())
+        XCTAssertEqual(host.traitCollection.userInterfaceStyle, .light)
+        changes.send(Appearance())
+        XCTAssertEqual(host.traitCollection.userInterfaceStyle, .dark)
+        setWindowStyle(.light)
+        XCTAssertEqual(host.traitCollection.userInterfaceStyle, .light)
     }
 
     /// The bug: a dark-only app on a phone in light mode. The screen is pinned to the dark it
