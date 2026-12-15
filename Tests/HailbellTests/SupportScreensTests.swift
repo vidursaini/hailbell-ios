@@ -10,6 +10,25 @@ import XCTest
 
 @MainActor
 final class LookTests: XCTestCase {
+    func testCustomSupportBackgroundUsesResolvedSchemeAndCanBeCleared() {
+        let previous = Hailbell.supportBackground
+        defer { Hailbell.supportBackground = previous }
+        var schemes: [Bool] = []
+        Hailbell.supportBackground = { dark in
+            schemes.append(dark)
+            return AnyView(Color.orange)
+        }
+        for scheme in [ColorScheme.light, .dark] {
+            let view = Color.clear.hailbellBackdrop(ChatTheme(Appearance(), dark: scheme == .dark))
+                .environment(\.colorScheme, scheme)
+            let renderer = ImageRenderer(content: view.frame(width: 320, height: 600))
+            XCTAssertNotNil(renderer.uiImage)
+            XCTAssertEqual(schemes.last, scheme == .dark)
+        }
+        Hailbell.supportBackground = nil
+        XCTAssertNil(Hailbell.supportBackground)
+    }
+
     private var presented: [UIViewController] = []
     private var saved: (present: (UIViewController, UIViewController) -> Void, top: () -> UIViewController?)?
     private let root = UIViewController()

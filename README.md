@@ -168,6 +168,10 @@ None of this needs code: update the package, and the dashboard's chat design doe
 
 **Automatic appearance.** On iOS, chat, Requests and bug reports follow light and dark mode changes while open starting with SDK 1.11.1. Fixed choices still take priority. Hailbell uses `Hailbell.darkMode` when your code sets it, else the dashboard's **Chat design › Light and dark** when it says *Always light* or *Always dark*, else the look of the screen that opened Hailbell. Before 1.9.0 a full-screen Requests board in an always-dark app on a phone set to light opened dark and turned white a moment later. Two limits: the system's confirmation dialogs take the phone's look. On a fresh install with *Always light* or *Always dark* in the dashboard, the first open can change look once, when the first session answers.
 
+**App background (1.12.0).** Native iOS and Android SDKs 1.12.0 let apps supply their own decorative background for chat and Requests. Set Hailbell.supportBackground before opening support. The callback receives the resolved dark-mode flag. Clear it to use the dashboard background again. Use a full-size view without controls and avoid capturing a screen or activity.
+
+`Hailbell.supportBackground = { dark in AnyView(MyBackground(dark: dark)) }`
+
 **Gradient background.** In the dashboard's **Chat design › Colors**, *Gradient to* (a second color) and *Gradient direction* under *Chat background* make the background a gradient, for light and for dark. The chat and every Requests screen paint it behind their content, bars included. Text colors follow light or dark mode, not the gradient, so keep both colors light in the light palette and dark in the dark one.
 
 **Haptics.** The controls of the chat and Requests screens give a light tap, a vote that lands a firmer one, tabs and switches a tick, and a post that goes through or is refused the system's success or error pattern. The sort and More menus give no tap when they open.
