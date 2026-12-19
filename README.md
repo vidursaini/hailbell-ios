@@ -125,6 +125,8 @@ TabView {
 }
 ```
 
+**Swipe back from the chat (next release).** The chat pushed from the Requests board hides the system navigation bar to draw its own header, which used to switch off the edge swipe back to the board. It now keeps it: swiping from the left edge goes back to the Requests list, inside your own `NavigationStack` too (`SwipeBack.swift`). It needs no code.
+
 **Optional AI moderation.** When the session supplies a moderation provider and revision, the SDK asks before each public request, comment or reply. The alert names the provider and explains that only the post text (including the request title and any personal details the user types) would be shared. Choosing **Share text** sends the revision as `moderationConsent` on that submission only. **Manual review** submits without consent. **Cancel** keeps the draft and sends nothing. The SDK never remembers the choice. Sessions without moderation and private chats work as before.
 
 **Post anonymously (1.9.0).** When the board shows first names, the new-request form has a *Post anonymously* switch for a user whose name Hailbell knows. It starts off, says "Shown as Emma" or "Your name won't be shown" under it, and the choice is remembered on the phone. Other users see no name on that request or on its author's own comments under it. Your team still sees who posted it, marked *Posted anonymously* in the dashboard. It needs no code.
@@ -274,6 +276,7 @@ It adds images and buttons, handles badge increments and sends delivery receipts
 | `L10n.swift` | The chat's own words in 14 languages |
 | `Push.swift` | `Hailbell.push` |
 | `RequestPush.swift` | What a tapped push about a request opens, and when |
+| `SwipeBack.swift` | Keeps the edge swipe back on screens that hide the navigation bar |
 | `PrivacyInfo.xcprivacy` | The privacy manifest Xcode merges into the app's report |
 
 ## Support and license
